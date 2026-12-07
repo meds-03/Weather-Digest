@@ -4,7 +4,11 @@ import unittest
 
 import httpx
 
-from app.exceptions import UpstreamAPIError, UpstreamTimeoutError
+from app.exceptions import (
+    UpstreamAPIError,
+    UpstreamRateLimitError,
+    UpstreamTimeoutError,
+)
 from app.schemas import ForecastResponse
 from app.services.open_meteo import CityNotFoundError, OpenMeteoService
 
@@ -47,6 +51,40 @@ class OpenMeteoServiceTests(unittest.IsolatedAsyncioTestCase):
                 await service.get_current_weather("Berlin")
 
         self.assertEqual(request_count, 2)
+
+    async def test_rate_limit_is_not_retried_and_preserves_retry_after(self) -> None:
+        """Return a temporary-unavailable error without repeating rate-limited calls."""
+        request_count = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal request_count
+            if request.url.path.endswith("/v1/search"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "results": [
+                            {
+                                "name": "Berlin",
+                                "latitude": 52.512604,
+                                "longitude": 13.419517,
+                            }
+                        ]
+                    },
+                )
+
+            request_count += 1
+            return httpx.Response(429, headers={"Retry-After": "60"})
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as http_client:
+            service = OpenMeteoService(client=http_client)
+            with self.assertRaises(UpstreamRateLimitError) as raised:
+                await service.get_current_weather("Berlin")
+
+        self.assertEqual(request_count, 1)
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(raised.exception.headers["Retry-After"], "60")
 
     async def test_forecast_cache_reuses_geocoding_and_weather_payloads(self) -> None:
         """Reuse matching provider responses within the configured TTL."""

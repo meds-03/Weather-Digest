@@ -16,8 +16,8 @@ export interface DigestReport extends ApiResult<DigestItem[]> {
 }
 
 function shouldRetry(failureCount: number, error: Error): boolean {
-  if (error instanceof ApiError && [404, 422].includes(error.status)) {
-    return false
+  if (error instanceof ApiError) {
+    return error.status === 0 && failureCount < 1
   }
 
   return failureCount < 2

@@ -13,6 +13,7 @@ from app.exceptions import (
     CityNotFoundError,
     InvalidInputError,
     UpstreamAPIError,
+    UpstreamRateLimitError,
     UpstreamTimeoutError,
 )
 from app.schemas import (
@@ -328,6 +329,18 @@ class OpenMeteoService:
                     "Weather provider request timed out"
                 ) from error
             except httpx.HTTPStatusError as error:
+                if error.response.status_code == 429:
+                    logger.warning("Open-Meteo rate limit reached")
+                    retry_after = error.response.headers.get("Retry-After")
+                    headers = (
+                        {"Retry-After": retry_after}
+                        if retry_after is not None
+                        else None
+                    )
+                    raise UpstreamRateLimitError(
+                        "Weather provider is rate-limiting requests; try again later",
+                        headers=headers,
+                    ) from error
                 if (
                     error.response.status_code >= 500
                     and attempt < self.MAX_RETRIES

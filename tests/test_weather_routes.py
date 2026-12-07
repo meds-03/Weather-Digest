@@ -11,6 +11,7 @@ from app.exceptions import (
     APIError,
     CityNotFoundError,
     UpstreamAPIError,
+    UpstreamRateLimitError,
     UpstreamTimeoutError,
 )
 from app.main import register_exception_handlers
@@ -180,6 +181,29 @@ class WeatherRouteTests(unittest.TestCase):
                     response.json(),
                     {"error": title, "detail": str(error)},
                 )
+
+    def test_upstream_rate_limit_returns_503_without_losing_retry_after(self) -> None:
+        """Tell clients to wait when the provider rate-limits the API."""
+        self.service.current_error = UpstreamRateLimitError(
+            "Weather provider is rate-limiting requests; try again later",
+            headers={"Retry-After": "60"},
+        )
+
+        response = self.client.get(
+            "/weather/current",
+            params={"city": "Tunis"},
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json(),
+            {
+                "error": "Weather provider rate limit",
+                "detail": "Weather provider is rate-limiting requests; try again later",
+            },
+        )
+        self.assertEqual(response.headers["Retry-After"], "60")
+        self.assertEqual(response.headers["X-Cache"], "MISS")
 
     def test_cache_header_reports_miss_then_hit(self) -> None:
         """Report cache status on each response."""

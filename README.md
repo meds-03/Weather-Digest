@@ -19,7 +19,8 @@ Live demo: [https://weather-digest.onrender.com/](https://weather-digest.onrende
 - A mobile-first frontend for forecasts and multi-city weather comparisons.
 - In-memory TTL caching for geocoding and weather lookups.
 - `X-Cache: HIT` / `X-Cache: MISS` response headers.
-- Consistent JSON errors and a single retry for transient provider failures.
+- Consistent JSON errors, one retry for transient provider failures, and explicit
+  rate-limit responses without automatic client retries.
 - Interactive API documentation at `/docs` and `/redoc`.
 
 ## Tech stack
@@ -293,10 +294,13 @@ Errors use a consistent JSON shape:
 | `404` | The requested city could not be geocoded. |
 | `422` | Query parameters are invalid, such as a forecast outside 1–7 days or more than five digest cities. |
 | `502` | The upstream weather provider failed or returned invalid data. |
+| `503` | The upstream weather provider is rate-limiting requests. |
 | `504` | The upstream request timed out after its retry. |
 
-Transient upstream request failures are retried once. HTTPX uses a 10-second
-default phase timeout and a 5-second connection timeout.
+Transient upstream request failures are retried once. Rate-limited requests
+return `503` without automatic client retries; a provider `Retry-After` header
+is forwarded when present. HTTPX uses a 10-second default phase timeout and a
+5-second connection timeout.
 
 ## Caching
 

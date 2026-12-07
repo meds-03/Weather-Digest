@@ -19,6 +19,12 @@ function getFriendlyMessage(error: unknown): { title: string; message: string } 
           title: 'Check your search',
           message: 'Please enter a valid city name and try again.',
         }
+      case 503:
+        return {
+          title: 'Weather service busy',
+          message:
+            'The weather provider is rate-limiting requests. Please try again later.',
+        }
       case 502:
       case 504:
         return {

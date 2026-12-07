@@ -32,6 +32,13 @@ class UpstreamAPIError(APIError):
     error = "Upstream API failure"
 
 
+class UpstreamRateLimitError(APIError):
+    """Raised when the weather provider rate-limits requests."""
+
+    status_code = 503
+    error = "Weather provider rate limit"
+
+
 class UpstreamTimeoutError(APIError):
     """Raised when the weather provider does not respond before timeout."""
 
